@@ -1,0 +1,37 @@
+rules_version = '2';
+// Reglas de seguridad de Firestore para Control de Producción.
+// Solo entran las cuentas registradas en la colección "usuarios" (ID del documento = correo en minúsculas).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function correo() { return request.auth.token.email.lower(); }
+    function registrado() {
+      return request.auth != null && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/usuarios/$(correo()));
+    }
+    function admin() {
+      return registrado() && get(/databases/$(database)/documents/usuarios/$(correo())).data.rol == 'admin';
+    }
+
+    // Cada persona puede leer su propio perfil (para saber si tiene acceso); solo admin ve y edita la lista.
+    match /usuarios/{email} {
+      allow get: if request.auth != null && request.auth.token.email != null && email == correo();
+      allow read, write: if admin();
+    }
+    // Operación diaria: cualquier usuario registrado crea y actualiza; solo admin elimina.
+    match /turnos/{id} {
+      allow read, create, update: if registrado();
+      allow delete: if admin();
+    }
+    match /causas/{id} {
+      allow read, create, update: if registrado();
+      allow delete: if admin();
+    }
+    // Catálogos y ajustes: todos leen, solo admin modifica.
+    match /clientes/{id}   { allow read: if registrado(); allow write: if admin(); }
+    match /productos/{id}  { allow read: if registrado(); allow write: if admin(); }
+    match /operadores/{id} { allow read: if registrado(); allow write: if admin(); }
+    match /tiposTurno/{id} { allow read: if registrado(); allow write: if admin(); }
+    match /metas/{id}      { allow read: if registrado(); allow write: if admin(); }
+    match /config/{id}     { allow read: if registrado(); allow write: if admin(); }
+  }
+}

@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import * as C from '../js/calc.js';
+
+const H = 3600000, M = 60000;
+const ini = new Date(2026, 11, 6, 0, 0).getTime();
+const base = { fecha: '2026-12-06', turno: 'Noche', inicio: ini, fin: ini + 8 * H, metaBolsas: 10120, bolsasPorCaja: 10, estado: 'En producción' };
+
+// Caso de la captura: una sola lectura ya permite calcular velocidades y proyecciones.
+let t = { ...base, lecturas: [{ t: ini + 88 * M, c: 690 }] };
+let c = C.calcTurno(t, ini + 88 * M);
+assert.equal(c.bolsas, 690);
+assert.equal(c.cajas, 69);
+assert.equal(c.pendientes, 9430);
+assert.ok(Math.abs(c.general - 690 / 88) < 1e-9);
+assert.equal(c.disponibilidad, 1);
+assert.ok(Math.abs(c.necesaria - 9430 / (480 - 88)) < 1e-9);
+assert.ok(Math.abs(c.realista - (690 + 690 / 88 * (480 - 88))) < 1e-6);
+
+// Detenciones solapadas no se cuentan dos veces; una abierta llega hasta ahora.
+const det = [{ inicio: ini + 10 * M, fin: ini + 30 * M }, { inicio: ini + 20 * M, fin: ini + 40 * M }, { inicio: ini + 60 * M }];
+assert.equal(C.minutosDetenidos(det, ini, ini + 70 * M), 40);
+t = { ...base, detenciones: det, lecturas: [{ t: ini + 50 * M, c: 400 }] };
+c = C.calcTurno(t, ini + 70 * M);
+assert.equal(c.detenidoMin, 40);
+assert.ok(Math.abs(c.efectiva - 400 / 20) < 1e-9);       // 50 min - 30 detenidos hasta la lectura
+assert.ok(Math.abs(c.disponibilidad - 20 / 50) < 1e-9);
+assert.ok(c.detencionAbierta);
+
+// Reinicio del contador.
+assert.equal(C.bolsasBuenas([{ t: 1, c: 500 }, { t: 2, c: 800 }, { t: 3, c: 100, reinicio: true }, { t: 4, c: 250 }]), 1050);
+
+// Semáforo: en curso es proyectado, no rojo por avance parcial.
+t = { ...base, lecturas: [{ t: ini + 4 * H, c: 5000 }] };
+const s = C.cumplimientoSemaforo(t, {}, ini + 4 * H);
+assert.equal(s.proyectado, true);
+assert.ok(Math.abs(s.valor - 10000 / 10120) < 1e-9);
+assert.equal(C.color(s.valor), 'verde');
+
+// KPI: solo con los cuatro componentes; misma ponderación que Apps Script.
+t = { ...base, estado: 'Finalizado', cierreReal: ini + 8 * H, lecturas: [{ t: ini + 8 * H, c: 9614 }] };
+let k = C.kpi(t);
+assert.equal(k.total, null);
+assert.deepEqual(k.faltan, ['rendimiento', 'mermaCajas', 'mermaBolsas']);
+t = { ...t, kgProceso: 1000, kgEnvasados: 950, bolsasConsumidas: 10000, cajasProducidas: 961, cajasConsumidas: 970 };
+k = C.kpi(t);
+const esperado = 0.4 * (9614 / 10120) + 0.3 * 1 + 0.1 * (961 / 970) + 0.2 * (9614 / 10000);
+assert.ok(Math.abs(k.total - esperado) < 1e-12);
+assert.equal(C.color(9614 / 10120), 'verde');
+
+// Horario nocturno cruza medianoche.
+const h = C.horario('2026-12-05', '20:00', '08:00');
+assert.equal(h.fin - h.inicio, 12 * H);
+assert.equal(C.fechaCorta('2026-12-06'), '06/12/2026');
+
+console.log(C.textoWhatsApp({ ...base, cliente: 'WoolWorths', producto: 'Arándano', operador: 'Felipe', lecturas: [{ t: ini + 88 * M, c: 690 }] }, ini + 90 * M));
+console.log('\nOK: todas las pruebas pasaron');

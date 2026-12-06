@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#23256b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Control de Producción</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="marca"><span class="logo" aria-hidden="true"></span><div><strong>Control de Producción</strong><small id="modo">Cargando…</small></div></div>
+  <div class="sesion"><span id="quien"></span><button type="button" class="btn ghost sm" id="salir" hidden>Salir</button></div>
+</header>
+<div id="aviso" class="aviso" role="status" aria-live="polite" hidden></div>
+
+<!-- Acceso -->
+<section id="login" class="login" hidden>
+  <div class="tarjeta">
+    <h1>Ingresar</h1>
+    <p class="muted">Usa la cuenta que el administrador autorizó.</p>
+    <button type="button" class="btn grande" id="btnGoogle">Ingresar con Google</button>
+    <details>
+      <summary>Ingresar con correo y contraseña</summary>
+      <form id="formLogin" class="pila">
+        <label>Correo<input name="email" type="email" autocomplete="username" required></label>
+        <label>Contraseña<input name="pass" type="password" autocomplete="current-password" required></label>
+        <button class="btn">Ingresar</button>
+        <button type="button" class="btn ghost" id="btnRecuperar">Olvidé mi contraseña</button>
+      </form>
+    </details>
+    <p id="loginMsg" class="muted"></p>
+  </div>
+</section>
+
+<main id="app" hidden>
+<nav class="tabs" id="tabs">
+  <a href="#turno">Turno en curso</a><a href="#registro">Abrir turno</a><a href="#causas">Causas</a><a href="#historial">Historial</a><a href="#catalogos">Catálogos</a><a href="#ajustes" data-admin>Ajustes</a>
+</nav>
+
+<!-- TURNO EN CURSO -->
+<section id="v-turno" class="vista">
+  <div class="banda">
+    <div class="fila-sel">
+      <label class="grow">Turno en producción<select id="selTurno"></select></label>
+      <a class="btn claro" href="#registro">+ Abrir turno</a>
+    </div>
+    <div id="vacio" class="vacio" hidden>
+      <h2>No hay turnos abiertos</h2>
+      <p>Abre un turno para empezar a registrar lecturas del contador.</p>
+      <a class="btn claro grande" href="#registro">Abrir turno</a>
+    </div>
+    <div id="resumen" hidden>
+      <p class="meta-turno" id="tInfo"></p>
+      <div class="lectura-grande">
+        <div><span class="etq">Bolsas buenas</span><b id="tBolsas">0</b><span class="de" id="tMeta"></span></div>
+        <div class="avance"><b id="tAvance">—</b><span id="tEstado" class="pill"></span></div>
+      </div>
+      <div class="barra" id="barra" aria-hidden="true"><i class="fill"></i><i class="mk esperado"></i><i class="mk proy"></i></div>
+      <div class="leyenda"><span><i class="sw fill"></i>Producido</span><span><i class="sw esperado"></i>Esperado a esta hora</span><span><i class="sw proy"></i>Proyección realista</span></div>
+    </div>
+  </div>
+
+  <div id="cuerpo" class="cuerpo" hidden>
+    <div class="col-a">
+      <form id="formLectura" class="panel">
+        <label for="contador">Contador actual de bolsas buenas</label>
+        <div class="fila"><input id="contador" type="number" inputmode="numeric" min="0" step="1" required placeholder="Lectura del chequeador"><button class="btn" id="btnLectura">Guardar lectura</button></div>
+        <label class="check"><input type="checkbox" id="reinicio"> El contador se reinició (sumar a lo anterior)</label>
+        <p class="muted" id="ultimaLectura"></p>
+      </form>
+
+      <div class="panel" id="panelDet"></div>
+
+      <div class="acciones">
+        <a class="btn wa" id="btnWa" href="#" target="_blank" rel="noopener">Compartir por WhatsApp</a>
+        <button type="button" class="btn ghost" id="btnCopiar">Copiar resumen</button>
+        <button type="button" class="btn rojo" id="btnCerrar">Finalizar turno</button>
+      </div>
+
+      <form id="formCierre" class="panel cierre" hidden>
+        <h3>Finalizar turno</h3>
+        <p class="muted">Estos datos completan el KPI (rendimiento y mermas). Si aún no los tienes, puedes cargarlos después desde Historial → Editar.</p>
+        <div class="grid2">
+          <label>Lectura final del contador<input name="final" type="number" inputmode="numeric" min="0" step="1" required></label>
+          <label>Kg a proceso<input name="kgProceso" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>Kg envasados<input name="kgEnvasados" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>Bolsas consumidas<input name="bolsasConsumidas" type="number" inputmode="numeric" min="0" step="1"></label>
+          <label>Cajas producidas<input name="cajasProducidas" type="number" inputmode="numeric" min="0" step="1"></label>
+          <label>Cajas consumidas<input name="cajasConsumidas" type="number" inputmode="numeric" min="0" step="1"></label>
+        </div>
+        <label>Observaciones<textarea name="observaciones" rows="2"></textarea></label>
+        <div class="fila"><button class="btn rojo">Confirmar cierre</button><button type="button" class="btn ghost" id="cancelCierre">Cancelar</button></div>
+      </form>
+    </div>
+
+    <div class="col-b">
+      <div class="kpis" id="kpis"></div>
+      <div class="panel">
+        <h3>Producción acumulada</h3>
+        <div class="fig" id="fig"><svg id="grafico" role="img" aria-label="Bolsas acumuladas frente a la meta"></svg></div>
+        <p class="muted chico">Línea punteada gris: ritmo para llegar a la meta. Franjas rojas: detenciones.</p>
+      </div>
+      <div class="panel">
+        <h3>Lecturas</h3>
+        <div class="scroll"><table class="tabla" id="tablaLecturas"></table></div>
+        <div id="deshacer" style="margin-top:10px"></div>
+      </div>
+      <p class="muted chico">Velocidad general: incluye detenciones. Velocidad efectiva: descuenta detenciones. Ambas se miden hasta la última lectura. Las proyecciones son estimaciones.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ABRIR / EDITAR TURNO -->
+<section id="v-registro" class="vista" hidden>
+  <form id="formTurno" class="panel ancho">
+    <h2 id="tituloTurno">Abrir turno</h2>
+    <input type="hidden" name="rid">
+    <div class="grid3">
+      <label>Fecha<input name="fecha" type="date" required></label>
+      <label>Turno<select name="turno" id="fTurno" required></select></label>
+      <label>Operador<select name="operador" id="fOperador" required></select></label>
+      <label>Cliente<select name="cliente" id="fCliente" required></select></label>
+      <label>Producto<select name="producto" id="fProducto" required></select></label>
+      <label>Estado<select name="estado"><option>En producción</option><option>Pausado</option><option>Finalizado</option></select></label>
+      <label>Inicio<input name="inicio" type="datetime-local" required></label>
+      <label>Fin<input name="fin" type="datetime-local" required></label>
+      <span></span>
+      <label>Meta bolsas<input name="metaBolsas" type="number" inputmode="numeric" min="0" step="1"></label>
+      <label>Meta cajas<input name="metaCajas" type="number" inputmode="numeric" min="0" step="1"></label>
+      <label>Meta kg (opcional)<input name="metaKg" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label>Bolsas por caja<input name="bolsasPorCaja" type="number" inputmode="numeric" min="1" step="1"></label>
+      <label>Kg por bolsa<input name="kgPorBolsa" type="number" inputmode="decimal" min="0" step="any"></label>
+    </div>
+    <p class="muted" id="metaOrigen">La meta y el formato se completan solos al elegir cliente y producto.</p>
+    <fieldset id="camposCierre" hidden>
+      <legend>Datos de cierre (KPI)</legend>
+      <div class="grid3">
+        <label>Kg a proceso<input name="kgProceso" type="number" inputmode="decimal" min="0" step="any"></label>
+        <label>Kg envasados<input name="kgEnvasados" type="number" inputmode="decimal" min="0" step="any"></label>
+        <label>Bolsas consumidas<input name="bolsasConsumidas" type="number" inputmode="numeric" min="0" step="1"></label>
+        <label>Cajas producidas<input name="cajasProducidas" type="number" inputmode="numeric" min="0" step="1"></label>
+        <label>Cajas consumidas<input name="cajasConsumidas" type="number" inputmode="numeric" min="0" step="1"></label>
+      </div>
+    </fieldset>
+    <label>Observaciones<textarea name="observaciones" rows="2"></textarea></label>
+    <div class="fila"><button class="btn" id="btnGuardarTurno">Abrir turno</button><button type="button" class="btn ghost" id="btnNuevoTurno">Limpiar</button><button type="button" class="btn ghost peligro" id="btnBorrarTurno" data-admin hidden>Eliminar turno</button></div>
+  </form>
+</section>
+
+<!-- CAUSAS -->
+<section id="v-causas" class="vista" hidden>
+  <div class="dos">
+    <form id="formCausa" class="panel">
+      <h2>Registrar causa de pérdida</h2>
+      <p class="muted">Pérdidas verificadas y su causa. Las unidades no se mezclan ni se suman entre sí.</p>
+      <label>Turno<select name="turnoId" id="cTurno" required></select></label>
+      <div class="grid2">
+        <label>Categoría<select name="categoria" required><option>Mecánica</option><option>Material de embalaje</option><option>Calidad de fruta</option><option>Regulación de equipos</option><option>Operacional</option><option>Otra</option></select></label>
+        <label>Equipo o línea<input name="equipo" maxlength="150" placeholder="Ej. multicabezal"></label>
+        <label>Unidad<select name="unidad"><option value="kg">kg</option><option value="bolsas">bolsas</option><option value="cajas">cajas</option><option value="sin cuantificar">sin cuantificar</option></select></label>
+        <label>Cantidad perdida<input name="cantidad" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
+        <label>Minutos asociados<input name="minutos" type="number" inputmode="decimal" min="0" step="any" value="0"></label>
+        <label>Responsable / área<input name="responsable" maxlength="120"></label>
+      </div>
+      <label>Descripción de la causa<textarea name="descripcion" rows="2" maxlength="1000" required></textarea></label>
+      <label>Acción correctiva<textarea name="accion" rows="2" maxlength="1000"></textarea></label>
+      <button class="btn">Guardar causa</button>
+    </form>
+    <div class="panel">
+      <h2>Ranking de causas</h2>
+      <label>Comparar por<select id="cMetrica"><option value="kg">Kilos perdidos</option><option value="bolsas">Bolsas perdidas</option><option value="cajas">Cajas perdidas</option><option value="minutos">Minutos asociados</option><option value="conteo">Cantidad de incidencias</option></select></label>
+      <div id="ranking"></div>
+    </div>
+  </div>
+  <div class="panel"><h2>Detalle de incidencias</h2><div class="scroll"><table class="tabla stack" id="tablaCausas"></table></div></div>
+</section>
+
+<!-- HISTORIAL -->
+<section id="v-historial" class="vista" hidden>
+  <div class="tiles" id="hTiles"></div>
+  <div class="panel">
+    <div class="fila-tit"><h2>Semáforo por turno</h2><button type="button" class="btn ghost sm" id="btnCsv">Copiar CSV</button></div>
+    <p class="muted" id="hLeyenda"></p>
+    <label>Buscar por fecha, cliente, producto, turno u operador<input id="hFiltro" type="search" placeholder="Buscar…"></label>
+    <div class="scroll"><table class="tabla stack" id="tablaHist"></table></div>
+    <p class="muted chico" id="hMas"></p>
+  </div>
+  <div class="dos">
+    <div class="panel" id="detalleTurno"><h2>Análisis de pérdidas</h2><p class="muted">Toca «Ver» en un turno del semáforo.</p></div>
+    <div class="panel"><h2>Comparación por tipo de turno</h2><div class="scroll"><table class="tabla" id="tablaComp"></table></div><p class="muted chico">KPI promedio: promedio simple de turnos finalizados con KPI completo.</p></div>
+  </div>
+</section>
+
+<!-- CATÁLOGOS -->
+<section id="v-catalogos" class="vista" hidden>
+  <p class="muted" id="catNota"></p>
+  <div class="cats">
+    <form class="panel cat" data-cat="clientes"><h3>Clientes</h3><input type="hidden" name="rid"><label>Nombre<input name="nombre" required></label><div class="fila"><button class="btn sm">Guardar</button><button type="reset" class="btn ghost sm">Nuevo</button></div><ul class="lista"></ul></form>
+    <form class="panel cat" data-cat="productos"><h3>Productos</h3><input type="hidden" name="rid"><label>Nombre / formato<input name="nombre" required></label><div class="grid2"><label>Bolsas por caja<input name="bolsasPorCaja" type="number" min="1" step="1"></label><label>Kg por bolsa<input name="kgPorBolsa" type="number" min="0" step="any"></label></div><div class="fila"><button class="btn sm">Guardar</button><button type="reset" class="btn ghost sm">Nuevo</button></div><ul class="lista"></ul></form>
+    <form class="panel cat" data-cat="operadores"><h3>Operadores</h3><input type="hidden" name="rid"><label>Nombre<input name="nombre" required></label><div class="fila"><button class="btn sm">Guardar</button><button type="reset" class="btn ghost sm">Nuevo</button></div><ul class="lista"></ul></form>
+    <form class="panel cat" data-cat="tiposTurno"><h3>Tipos de turno</h3><input type="hidden" name="rid"><label>Nombre<input name="nombre" required></label><div class="grid2"><label>Hora inicio<input name="horaInicio" type="time" required></label><label>Hora fin<input name="horaFin" type="time" required></label></div><div class="fila"><button class="btn sm">Guardar</button><button type="reset" class="btn ghost sm">Nuevo</button></div><ul class="lista"></ul></form>
+  </div>
+  <form class="panel" id="formMeta">
+    <h3>Metas por cliente y producto</h3>
+    <input type="hidden" name="rid">
+    <div class="grid3">
+      <label>Cliente<select name="cliente" id="mCliente" required></select></label>
+      <label>Producto<select name="producto" id="mProducto" required></select></label>
+      <label>Meta bolsas<input name="metaBolsas" type="number" min="0" step="1"></label>
+      <label>Meta cajas<input name="metaCajas" type="number" min="0" step="1"></label>
+      <label>Meta kilos (opcional)<input name="metaKg" type="number" min="0" step="any"></label>
+    </div>
+    <div class="fila"><button class="btn sm">Guardar meta</button><button type="reset" class="btn ghost sm">Nueva meta</button></div>
+    <div class="scroll"><table class="tabla stack" id="tablaMetas"></table></div>
+  </form>
+</section>
+
+<!-- AJUSTES (solo administradores) -->
+<section id="v-ajustes" class="vista" hidden>
+  <div class="dos">
+    <form class="panel" id="formConfig">
+      <h2>KPI y semáforo</h2>
+      <p class="muted">Pesos del KPI (se normalizan si no suman 100).</p>
+      <div class="grid2">
+        <label>Cumplimiento meta (%)<input name="cumplimiento" type="number" min="0" max="100" step="1"></label>
+        <label>Rendimiento fruta (%)<input name="rendimiento" type="number" min="0" max="100" step="1"></label>
+        <label>Merma cajas (%)<input name="mermaCajas" type="number" min="0" max="100" step="1"></label>
+        <label>Merma bolsas (%)<input name="mermaBolsas" type="number" min="0" max="100" step="1"></label>
+        <label>Meta de rendimiento (%)<input name="metaRendimiento" type="number" min="1" max="100" step="0.1"></label>
+        <span></span>
+        <label>Verde desde (%)<input name="verde" type="number" min="0" max="100" step="0.1"></label>
+        <label>Amarillo desde (%)<input name="amarillo" type="number" min="0" max="100" step="0.1"></label>
+      </div>
+      <button class="btn">Guardar ajustes</button>
+    </form>
+    <div class="panel">
+      <h2>Usuarios con acceso</h2>
+      <p class="muted">Solo estas cuentas pueden entrar. Operador: registra turnos, lecturas, detenciones y causas. Administrador: además edita catálogos, ajustes y usuarios, y elimina registros.</p>
+      <form id="formUsuario" class="grid3 abajo">
+        <label>Correo<input name="email" type="email" required></label>
+        <label>Nombre<input name="nombre"></label>
+        <label>Rol<select name="rol"><option value="operador">Operador</option><option value="admin">Administrador</option></select></label>
+        <button class="btn sm">Agregar / actualizar</button>
+      </form>
+      <ul class="lista" id="listaUsuarios"></ul>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Importar desde la planilla de Apps Script</h2>
+    <p class="muted">En Google Sheets abre la planilla «Control de Producción», ve a Archivo → Descargar → Microsoft Excel (.xlsx) y elige ese archivo aquí. Se importan turnos, detenciones, causas, catálogos y metas. Importar dos veces no duplica: los registros conservan su ID.</p>
+    <input type="file" id="archivoImport" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    <div id="importInfo" class="muted"></div>
+    <button type="button" class="btn" id="btnImportar" hidden>Importar</button>
+  </div>
+  <div class="panel" id="panelDemo" hidden>
+    <h2>Modo demostración</h2>
+    <p class="muted">Los datos de ejemplo viven solo en este navegador. Conecta Firebase (ver LEEME) para compartirlos entre celulares.</p>
+    <button type="button" class="btn ghost" id="btnReiniciarDemo">Restaurar datos de ejemplo</button>
+  </div>
+</section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
