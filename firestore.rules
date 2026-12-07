@@ -26,6 +26,15 @@ service cloud.firestore {
       allow read, create, update: if registrado();
       allow delete: if admin();
     }
+    // Maleta de herramientas: todos registran; las revisiones no se editan, solo admin elimina.
+    match /maleta/{id} {
+      allow read, create: if registrado();
+      allow update, delete: if admin();
+    }
+    match /maletaFotos/{id} {
+      allow read, create: if registrado();
+      allow update, delete: if admin();
+    }
     // Catálogos y ajustes: todos leen, solo admin modifica.
     match /clientes/{id}   { allow read: if registrado(); allow write: if admin(); }
     match /productos/{id}  { allow read: if registrado(); allow write: if admin(); }

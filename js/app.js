@@ -1,10 +1,11 @@
 import { crearStore } from './store.js';
 import * as C from './calc.js';
 import { prepararImportacion } from './importar.js';
+import { crearMaleta } from './maleta.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { turnos: [], clientes: [], productos: [], operadores: [], tiposTurno: [], metas: [], causas: [], usuarios: [], config: C.config({}) };
+const S = { turnos: [], clientes: [], productos: [], operadores: [], tiposTurno: [], metas: [], causas: [], usuarios: [], config: C.config({}), maleta: [], maletaCfg: {} };
 const MOTIVOS = ['Falla mecánica', 'Falta de fruta', 'Falta de material de embalaje', 'Cambio de formato', 'Limpieza / sanitización', 'Colación', 'Corte de energía', 'Problema de calidad', 'Otro'];
 let store, yo = null, esAdmin = false, iniciado = false, histSel = null, firmaDet = '';
 let selId = (() => { try { return localStorage.getItem('cp-turno') || null; } catch { return null; } })();
@@ -48,7 +49,7 @@ const chip = (v, cls, proy = false, txt) => `<span class="chip ${cls}${proy ? ' 
 const chipV = (v, proy) => chip(v, C.color(v, S.config), proy);
 
 /* ---------- navegación ---------- */
-const VISTAS = ['turno', 'registro', 'causas', 'historial', 'catalogos', 'ajustes'];
+const VISTAS = ['turno', 'maleta', 'registro', 'causas', 'historial', 'catalogos', 'ajustes'];
 function ruta() {
   let v = location.hash.slice(1);
   if (!VISTAS.includes(v) || (v === 'ajustes' && !esAdmin)) v = 'turno';
@@ -92,6 +93,8 @@ function iniciar() {
   store.listen('causas', { orden: 'creado', dir: 'desc', limite: 500 }, a => { S.causas = a; render(); }, err);
   for (const c of ['clientes', 'productos', 'operadores', 'tiposTurno', 'metas']) store.listen(c, {}, a => { S[c] = a; render(); }, err);
   store.listenDoc('config', 'general', d => { S.config = C.config(d); llenarConfig(); render(); }, err);
+  store.listen('maleta', { orden: 't', dir: 'desc', limite: 400 }, a => { S.maleta = a; render(); }, err);
+  store.listenDoc('config', 'maleta', d => { S.maletaCfg = d || {}; maleta.llenarAjustes(); render(); }, err);
   if (esAdmin) store.listen('usuarios', {}, a => { S.usuarios = a.sort((x, y) => x.id.localeCompare(y.id)); render(); }, err);
   setInterval(() => { if (!$('#v-turno').hidden) renderTurno(); }, 30000);
 }
@@ -103,6 +106,7 @@ function render() {
     pendiente = false;
     renderSelectores();
     if (!$('#v-turno').hidden) renderTurno();
+    if (!$('#v-maleta').hidden) maleta.render();
     if (!$('#v-causas').hidden) renderCausas();
     if (!$('#v-historial').hidden) renderHistorial();
     if (!$('#v-catalogos').hidden) renderCatalogos();
@@ -167,6 +171,8 @@ function renderTurno() {
   renderKpis(t, c);
   $('#btnWa').href = 'https://wa.me/?text=' + encodeURIComponent(C.textoWhatsApp(t, ahora));
   renderLecturas(t);
+  $('#maletaEstado').innerHTML = maleta.estadoTurno(t);
+  $('#cierreMaleta').hidden = c.cerrado || !maleta.faltaSalida(t);
   dibujar();
 }
 
@@ -282,6 +288,7 @@ $('#v-turno').addEventListener('click', e => {
   }
 });
 
+document.addEventListener('click', e => { const a = e.target.closest('[data-maleta-turno]'); if (a) maleta.prefijar(a.dataset.maletaTurno || turnoSel()?.id); }, true);
 $('#btnCopiar').onclick = () => { const t = turnoSel(); if (!t) return; navigator.clipboard.writeText(C.textoWhatsApp(t)).then(() => toast('Resumen copiado'), () => toast('No se pudo copiar', true)); };
 $('#btnCerrar').onclick = () => {
   const t = turnoSel(); if (!t) return;
@@ -593,3 +600,6 @@ $('#btnImportar').onclick = async e => {
     b.hidden = true; $('#archivoImport').value = '';
   } catch (err) { falla(err); } finally { b.disabled = false; }
 };
+
+/* ---------- maleta de herramientas ---------- */
+const maleta = crearMaleta({ $, esc, S, toast, falla, confirmar, etiquetaTurno, opciones, turnoSel, store: () => store, yo: () => yo, esAdmin: () => esAdmin });

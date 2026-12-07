@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=4.1">
+<link rel="stylesheet" href="css/app.css?v=4.2">
 </head>
 <body>
 <header class="top">
@@ -42,7 +42,7 @@
 
 <main id="app" hidden>
 <nav class="tabs" id="tabs">
-  <a href="#turno">Turno en curso</a><a href="#registro">Abrir turno</a><a href="#causas">Causas</a><a href="#historial">Historial</a><a href="#catalogos">Catálogos</a><a href="#ajustes" data-admin>Ajustes</a>
+  <a href="#turno">Turno en curso</a><a href="#maleta">Maleta</a><a href="#registro">Abrir turno</a><a href="#causas">Causas</a><a href="#historial">Historial</a><a href="#catalogos">Catálogos</a><a href="#ajustes" data-admin>Ajustes</a>
 </nav>
 
 <!-- TURNO EN CURSO -->
@@ -84,9 +84,11 @@
         <button type="button" class="btn ghost" id="btnCopiar">Copiar resumen</button>
         <button type="button" class="btn rojo" id="btnCerrar">Finalizar turno</button>
       </div>
+      <div class="panel" id="maletaEstado"></div>
 
       <form id="formCierre" class="panel cierre" hidden>
         <h3>Finalizar turno</h3>
+        <p class="aviso-in" id="cierreMaleta" hidden>Falta la revisión de salida de la maleta de herramientas. <a href="#maleta" data-maleta-turno="">Hacerla ahora</a></p>
         <p class="muted">Estos datos completan el KPI (rendimiento y mermas). Si aún no los tienes, puedes cargarlos después desde Historial → Editar.</p>
         <div class="grid2">
           <label>Lectura final del contador<input name="final" type="number" inputmode="numeric" min="0" step="1" required></label>
@@ -114,6 +116,42 @@
         <div id="deshacer" style="margin-top:10px"></div>
       </div>
       <p class="muted chico">Velocidad general: incluye detenciones. Velocidad efectiva: descuenta detenciones. Ambas se miden hasta la última lectura. Las proyecciones son estimaciones.</p>
+    </div>
+  </div>
+</section>
+
+<!-- MALETA DE HERRAMIENTAS -->
+<section id="v-maleta" class="vista" hidden>
+  <div class="dos">
+    <form id="formMaleta" class="panel" novalidate>
+      <h2>Revisión de maleta de herramientas</h2>
+      <label>Turno<select id="mlTurno" required></select></label>
+      <div class="seg" role="radiogroup" aria-label="Tipo de revisión">
+        <label><input type="radio" name="tipo" value="Ingreso" checked><span>Ingreso</span></label>
+        <label><input type="radio" name="tipo" value="Salida"><span>Salida</span></label>
+      </div>
+      <label>Responsable de la revisión<select id="mlResp" required></select></label>
+      <h3>Fotos</h3>
+      <div class="fotos">
+        <label class="foto" data-foto="maleta"><img alt="Foto de la maleta abierta" hidden><span class="foto-txt"><b>1. Maleta abierta</b><small>Toca para tomar la foto</small></span><input type="file" accept="image/*" capture="environment"></label>
+        <label class="foto" data-foto="puntas"><img alt="Foto de la caja de puntas abierta" hidden><span class="foto-txt"><b>2. Caja de puntas abierta</b><small>Toca para tomar la foto</small></span><input type="file" accept="image/*" capture="environment"></label>
+      </div>
+      <div id="mlAyuda"></div>
+      <div class="fila-tit"><h3>Checklist</h3><span id="mlResumen" class="chip verde"></span></div>
+      <p class="muted chico">Todos parten en OK. Toca un número: 1 vez = <b class="t-falta">Falta</b>, 2 veces = <b class="t-danado">Dañado</b>, 3 veces = vuelve a OK.</p>
+      <div id="mlGrid" class="grid-items"></div>
+      <button type="button" class="btn ghost sm" id="mlTodoOk">Dejar todo en OK</button>
+      <div id="mlNovedades"></div>
+      <label>Observación general (opcional)<textarea name="obs" rows="2" maxlength="500"></textarea></label>
+      <button class="btn grande" id="mlGuardar" style="margin-top:12px">Guardar revisión</button>
+    </form>
+    <div>
+      <div class="panel" id="mlDetalle" hidden></div>
+      <div class="panel">
+        <h2>Revisiones</h2>
+        <label>Buscar por fecha, turno, tipo o responsable<input id="mlFiltro" type="search" placeholder="Buscar…"></label>
+        <ul class="lista revs" id="mlLista"></ul>
+      </div>
     </div>
   </div>
 </section>
@@ -253,6 +291,13 @@
       <ul class="lista" id="listaUsuarios"></ul>
     </div>
   </div>
+  <form class="panel" id="formMaletaCfg">
+    <h2>Checklist de la maleta de herramientas</h2>
+    <p class="muted">Cantidad de ítems numerados y, si quieres, el nombre de cada uno (uno por línea, en orden: la línea 1 es el ítem 1). Los nombres aparecen en las novedades y en el detalle.</p>
+    <label>Cantidad de ítems<input name="cantidad" type="number" inputmode="numeric" min="1" max="300" step="1"></label>
+    <label>Nombres de los ítems (opcional)<textarea name="items" rows="6" placeholder="Llave punta corona 10 mm&#10;Llave punta corona 13 mm&#10;…"></textarea></label>
+    <button class="btn" style="margin-top:10px">Guardar checklist</button>
+  </form>
   <div class="panel">
     <h2>Importar desde la planilla de Apps Script</h2>
     <p class="muted">En Google Sheets abre la planilla «Control de Producción», ve a Archivo → Descargar → Microsoft Excel (.xlsx) y elige ese archivo aquí. Se importan turnos, detenciones, causas, catálogos y metas. Importar dos veces no duplica: los registros conservan su ID.</p>
@@ -269,6 +314,6 @@
 </main>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/app.js?v=4.1"></script>
+<script type="module" src="js/app.js?v=4.2"></script>
 </body>
 </html>

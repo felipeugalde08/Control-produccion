@@ -35,6 +35,7 @@ async function crearFirebase() {
         s => cb(s.docs.map(d => ({ id: d.id, ...d.data() })), { pendiente: s.metadata.hasPendingWrites, cache: s.metadata.fromCache }), err);
     },
     listenDoc: (col, id, cb, err) => F.onSnapshot(ref(col, id), s => cb(s.exists() ? s.data() : null), err),
+    get: async (col, id) => { const d = await F.getDoc(ref(col, id)); return d.exists() ? d.data() : null; },
     nuevoId: col => F.doc(F.collection(db, col)).id,
     set: (col, id, data) => F.setDoc(ref(col, id), limpio(data)),
     update: (col, id, data) => F.updateDoc(ref(col, id), limpio(data)),
@@ -74,6 +75,7 @@ function crearDemo() {
       };
       subs.add(s); s(); return () => subs.delete(s);
     },
+    async get(c, i) { return col(c)[i] ? structuredClone(col(c)[i]) : null; },
     listenDoc(c, i, cb) { const s = () => cb(col(c)[i] ? structuredClone(col(c)[i]) : null); subs.add(s); s(); return () => subs.delete(s); },
     nuevoId: () => 'd' + Date.now().toString(36) + (id++).toString(36) + Math.random().toString(36).slice(2, 6),
     async set(c, i, d) { col(c)[i] = limpio(d); avisar(); },

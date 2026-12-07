@@ -65,6 +65,8 @@ Importar dos veces no duplica: cada registro conserva su ID.
 | Un contador menor se rechazaba sin salida. | Casilla «El contador se reinició»: suma lo anterior. |
 | Cualquiera con el link podía usarla. | Solo entran correos autorizados. Operador registra; administrador edita catálogos, ajustes y elimina. |
 
+**Nuevo en 4.2: Maleta de herramientas.** Revisión al ingreso y a la salida de cada turno con dos fotos (maleta abierta y caja de puntas abierta) y un checklist numerado (93 ítems por defecto, configurable en Ajustes). Cada ítem queda OK, Falta o Dañado; si no está OK se exige una observación. La salida se compara con el ingreso y marca lo que faltó durante el turno. Las fotos se comprimen en el teléfono y se guardan en Firestore, sin necesitar el plan de pago.
+
 Se mantienen: catálogos (clientes, productos, operadores, tipos de turno, metas), meta automática por cliente y producto, KPI ponderado 40/30/10/20 con meta de rendimiento 95% (editable en Ajustes), análisis de pérdidas, causas con ranking, comparación por tipo de turno y resumen por WhatsApp.
 
 ## Estructura
@@ -76,6 +78,7 @@ js/firebase-config.js tu configuración de Firebase (único archivo que editas)
 js/calc.js            cálculos (velocidades, proyecciones, KPI, semáforo, WhatsApp)
 js/store.js           conexión a Firebase / modo demostración
 js/importar.js        importador de la planilla .xlsx
+js/maleta.js          revisión de maleta de herramientas (fotos y checklist)
 js/app.js             interfaz
 firestore.rules       reglas de seguridad para pegar en Firebase
 test/                 pruebas: node test/calc.test.mjs y node test/importar.test.mjs
