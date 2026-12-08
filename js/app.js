@@ -149,11 +149,11 @@ function renderTurno() {
   $('#vacio').hidden = !!t; $('#resumen').hidden = !t; $('#cuerpo').hidden = !t;
   if (!t) return;
   const c = C.calcTurno(t, ahora);
-  $('#tInfo').textContent = `${C.fechaCorta(t.fecha)} · ${t.turno || ''} · ${t.cliente || ''} / ${t.producto || ''} · ${t.operador || ''} · ${C.hora(c.inicio)}–${C.hora(c.fin)}`;
+  $('#tInfo').textContent = `${C.fechaCorta(t.fecha)} · ${t.turno || ''} · ${t.cliente || ''} / ${t.producto || ''} · ${t.operador || ''} · turno ${C.hora(c.inicio)}–${C.hora(c.fin)} · producción ${C.hora(c.inicioProd)}–${C.hora(c.finProd)}`;
   $('#tBolsas').textContent = C.fmt0(c.bolsas);
   $('#tMeta').textContent = c.meta ? `de ${C.fmt0(c.meta)} bolsas · ${C.fmt(c.cajas)} cajas` : 'Turno sin meta de bolsas';
   $('#tAvance').textContent = C.pct(c.avance);
-  $('#tEstado').textContent = c.cerrado ? 'Finalizado' : c.detencionAbierta ? 'Línea detenida' : c.vencido ? 'Horario terminado: finaliza el turno' : t.estado === 'Pausado' ? 'Pausado' : `Quedan ${C.duracion(c.restante)}`;
+  $('#tEstado').textContent = c.cerrado ? 'Finalizado' : c.detencionAbierta ? 'Línea detenida' : c.vencido ? 'Horario terminado: finaliza el turno' : c.produccionTerminada ? `Producción terminada (${C.hora(c.finProd)})` : t.estado === 'Pausado' ? 'Pausado' : !c.lineaPartio && Date.now() < c.inicioProd + 3600000 && !c.ultima ? 'Esperando arranque de línea' : `Quedan ${C.duracion(c.restante)} de producción`;
   const pos = v => Math.max(0, Math.min(100, (v || 0) * 100)) + '%';
   $('#barra .fill').style.width = pos(c.avance);
   const esp = $('#barra .esperado'), pr = $('#barra .proy');
@@ -168,6 +168,7 @@ function renderTurno() {
   $('#btnCerrar').textContent = c.cerrado ? 'Turno finalizado' : 'Finalizar turno';
 
   renderDetenciones(t, c);
+  renderVentana(t, c);
   renderKpis(t, c);
   $('#btnWa').href = 'https://wa.me/?text=' + encodeURIComponent(C.textoWhatsApp(t, ahora));
   renderLecturas(t);
@@ -186,7 +187,7 @@ function renderKpis(t, c) {
       : `A este ritmo faltarían ${C.fmt0(c.meta - c.realista)} bolsas al cierre.` + (c.necesaria != null && c.general != null ? ` Necesitas ${C.fmt(Math.max(0, c.necesaria - c.general))} bol/min más que el promedio.` : '');
   }
   const tiles = [
-    tile('Velocidad necesaria', c.necesaria == null ? '—' : C.fmt(c.necesaria) + ' <small style="display:inline">bol/min</small>', c.cerrado ? 'turno finalizado' : `para la meta en ${C.duracion(c.restante)}`, 'clave'),
+    tile('Velocidad necesaria', c.necesaria == null ? '—' : C.fmt(c.necesaria) + ' <small style="display:inline">bol/min</small>', c.cerrado ? 'turno finalizado' : c.produccionTerminada ? `producción terminó a las ${C.hora(c.finProd)}` : `para la meta en ${C.duracion(c.restante)} (hasta las ${C.hora(c.finProd)})`, 'clave'),
     tile('Velocidad general', c.general == null ? '—' : C.fmt(c.general), 'bol/min · ' + hasta),
     tile('Velocidad efectiva', c.efectiva == null ? '—' : C.fmt(c.efectiva), 'bol/min sin detenciones'),
     tile('Bolsas pendientes', C.fmt0(c.pendientes), c.per && c.pendientes != null ? C.fmt(c.pendientes / c.per) + ' cajas' : ''),
@@ -199,6 +200,36 @@ function renderKpis(t, c) {
   if (c.cerrado) { const k = C.kpi(t, S.config); tiles.unshift(tile('KPI del turno', k.total == null ? '—' : C.pct(k.total), k.total == null ? 'falta: ' + k.faltan.map(x => C.NOMBRES_KPI[x].toLowerCase()).join(', ') : 'ponderado', C.color(k.total, S.config))); }
   $('#kpis').innerHTML = (msg ? `<div class="kpi" style="grid-column:1/-1"><span>Situación</span><small style="color:var(--ink);font-size:16px">${esc(msg)}</small></div>` : '') + tiles.join('');
 }
+
+// Ventana de producción: cuándo partió la línea y cuándo se detiene antes del fin del turno.
+let firmaVen = '';
+function renderVentana(t, c) {
+  const firma = [t.id, t.inicioProduccion, t.finProduccion, c.cerrado, !!c.ultima].join('|');
+  if (firma === firmaVen) return; firmaVen = firma;
+  const p = $('#ventana');
+  const partio = c.lineaPartio
+    ? `Partió a las <b>${C.hora(c.inicioProd)}</b>${c.arranqueTardio >= 1 ? ` · ${C.fmt0(c.arranqueTardio)} min después del inicio del turno` : ''}`
+    : `Aún no se marca el arranque: se calcula desde el inicio del turno (${C.hora(c.inicio)}).`;
+  p.innerHTML = `<h3>Ventana de producción</h3>
+    <p style="margin:0 0 6px">${partio}<br>Término de producción: <b>${C.hora(c.finProd)}</b>${c.cierreAnticipado >= 1 ? ` · ${C.fmt0(c.cierreAnticipado)} min antes del fin del turno (${C.hora(c.fin)})` : ' · al fin del turno'}</p>
+    ${!c.lineaPartio && !c.cerrado ? `<button type="button" class="btn grande" data-ven="partio">La línea partió ahora</button>` : ''}
+    <details><summary>Ajustar horas de producción</summary>
+      <div class="grid2"><label>Partió a las<input type="time" id="venIni" value="${c.lineaPartio ? C.hora(c.inicioProd) : ''}"></label><label>Termina a las<input type="time" id="venFin" value="${C.hora(c.finProd)}"></label></div>
+      <div class="fila"><button type="button" class="btn sm" data-ven="guardar">Guardar horas</button>${c.lineaPartio ? '<button type="button" class="btn ghost sm" data-ven="quitar">Quitar arranque</button>' : ''}</div>
+      <p class="muted chico">Las proyecciones, la velocidad necesaria y lo esperado a esta hora se calculan solo dentro de esta ventana.</p>
+    </details>`;
+}
+$('#ventana').addEventListener('click', e => {
+  const b = e.target.closest('[data-ven]'); if (!b) return;
+  const t = turnoSel(); if (!t) return;
+  const guardar = d => { firmaVen = ''; store.update('turnos', t.id, d).catch(falla); };
+  if (b.dataset.ven === 'partio') { guardar({ inicioProduccion: Date.now() }); toast('Arranque registrado a las ' + C.hora(Date.now())); return; }
+  if (b.dataset.ven === 'quitar') { guardar({ inicioProduccion: null }); return; }
+  const ini = $('#venIni').value ? C.horaEnTurno(t, $('#venIni').value) : null, fin = C.horaEnTurno(t, $('#venFin').value);
+  if (!fin) return toast('Indica la hora de término de producción', true);
+  if (ini && fin <= ini) return toast('El término debe ser posterior al arranque', true);
+  guardar({ inicioProduccion: ini, finProduccion: fin }); toast('Horas de producción actualizadas');
+});
 
 function renderDetenciones(t, c) {
   const firma = t.id + JSON.stringify(t.detenciones || []) + c.cerrado;
@@ -332,10 +363,12 @@ function dibujar() {
   for (const f of [0, .25, .5, .75, 1]) { const v = (c.meta || ymax / 1.08) * f; g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${angosto ? C.fmt(v / 1000) + 'k' : C.fmt0(v)}</text>`; }
   const pasos = angosto ? 3 : 6;
   for (let i = 0; i <= pasos; i++) { const v = x0 + (x1 - x0) * i / pasos; g += `<text x="${X(v)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === pasos ? 'end' : 'middle'}">${C.hora(v)}</text>`; }
-  if (c.meta && c.inicio && c.fin) g += `<line x1="${X(c.inicio)}" y1="${Y(0)}" x2="${X(c.fin)}" y2="${Y(c.meta)}" stroke="var(--mut)" stroke-dasharray="5 5"/>`;
+  // tiempo fuera de la ventana de producción (antes del arranque y después del término)
+  for (const [a, b] of [[x0, c.inicioProd], [c.finProd, x1]]) if (a && b && b > a) g += `<rect x="${X(a)}" y="${m.t}" width="${X(b) - X(a)}" height="${H - m.t - m.b}" fill="var(--mut)" opacity=".12"/>`;
+  if (c.meta && c.inicioProd && c.finProd) g += `<line x1="${X(c.inicioProd)}" y1="${Y(0)}" x2="${X(c.finProd)}" y2="${Y(c.meta)}" stroke="var(--mut)" stroke-dasharray="5 5"/>`;
   let acc = 0, prev = 0;
-  const pts = [[x0, 0], ...C.ordenarLecturas(t.lecturas).map(l => { if (l.reinicio) acc += prev; prev = C.num(l.c); return [l.t, acc + prev]; })];
-  if (!c.cerrado && c.realista != null && c.fin) g += `<line x1="${X(c.tL)}" y1="${Y(c.bolsas)}" x2="${X(c.fin)}" y2="${Y(c.realista)}" stroke="#d49a16" stroke-width="2" stroke-dasharray="3 4"/>`;
+  const pts = [[c.inicioProd || x0, 0], ...C.ordenarLecturas(t.lecturas).map(l => { if (l.reinicio) acc += prev; prev = C.num(l.c); return [l.t, acc + prev]; })];
+  if (!c.cerrado && c.realista != null && c.finProd > c.tL) g += `<line x1="${X(c.tL)}" y1="${Y(c.bolsas)}" x2="${X(c.finProd)}" y2="${Y(c.realista)}" stroke="#d49a16" stroke-width="2" stroke-dasharray="3 4"/>`;
   g += `<polyline fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round" points="${pts.map(([x, y]) => X(x).toFixed(1) + ',' + Y(y).toFixed(1)).join(' ')}"/>`;
   g += pts.slice(1).map(([x, y]) => `<circle cx="${X(x)}" cy="${Y(y)}" r="3.5" fill="var(--acc)"/>`).join('');
   if (!c.cerrado && Date.now() < x1) g += `<line x1="${X(Date.now())}" x2="${X(Date.now())}" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink)" opacity=".35"/><text x="${X(Date.now()) + 4}" y="${m.t + 10}">ahora</text>`;
@@ -362,7 +395,12 @@ function prepararNuevoTurno() {
 function aplicarHorario() {
   const tipo = S.tiposTurno.find(x => x.nombre === fT.turno.value); if (!tipo) return;
   const h = C.horario(fT.fecha.value, tipo.horaInicio, tipo.horaFin);
-  if (h.inicio) { fT.inicio.value = C.aInputLocal(h.inicio); fT.fin.value = C.aInputLocal(h.fin); }
+  if (h.inicio) { fT.inicio.value = C.aInputLocal(h.inicio); fT.fin.value = C.aInputLocal(h.fin); aplicarCierre(); }
+}
+// Término de producción = fin del turno menos los minutos de cierre anticipado del tipo de turno.
+function aplicarCierre() {
+  const tipo = S.tiposTurno.find(x => x.nombre === fT.turno.value), fin = C.deInputLocal(fT.fin.value);
+  if (fin) fT.finProduccion.value = C.aInputLocal(fin - C.num(tipo?.minutosCierre) * 60000);
 }
 function aplicarMeta() {
   const cl = fT.cliente.value.trim().toLowerCase(), pr = fT.producto.value.trim().toLowerCase();
@@ -374,6 +412,7 @@ function aplicarMeta() {
 }
 fT.fecha.addEventListener('change', () => { if (!fT.rid.value) aplicarHorario(); });
 fT.turno.addEventListener('change', aplicarHorario);
+fT.fin.addEventListener('change', () => { if (!fT.rid.value) aplicarCierre(); });
 fT.cliente.addEventListener('change', aplicarMeta); fT.producto.addEventListener('change', aplicarMeta);
 $('#btnNuevoTurno').onclick = prepararNuevoTurno;
 
@@ -385,6 +424,7 @@ function editarTurno(id) {
   fT.cliente.innerHTML = opciones(S.clientes, t.cliente); fT.producto.innerHTML = opciones(S.productos, t.producto);
   for (const k of ['fecha', 'estado', 'metaBolsas', 'metaCajas', 'metaKg', 'bolsasPorCaja', 'kgPorBolsa', 'kgProceso', 'kgEnvasados', 'bolsasConsumidas', 'cajasProducidas', 'cajasConsumidas', 'observaciones']) if (t[k] != null) fT[k].value = t[k];
   fT.inicio.value = C.aInputLocal(t.inicio); fT.fin.value = C.aInputLocal(t.fin);
+  fT.inicioProduccion.value = C.aInputLocal(t.inicioProduccion); fT.finProduccion.value = C.aInputLocal(t.finProduccion || t.fin);
   $('#tituloTurno').textContent = 'Editar turno'; $('#btnGuardarTurno').textContent = 'Guardar cambios';
   $('#camposCierre').hidden = false; $('#btnBorrarTurno').hidden = !esAdmin;
   $('#metaOrigen').textContent = 'Las lecturas y detenciones se mantienen. Cambiar la meta aquí no modifica el catálogo.';
@@ -394,7 +434,10 @@ fT.onsubmit = e => {
   e.preventDefault();
   const inicio = C.deInputLocal(fT.inicio.value), fin = C.deInputLocal(fT.fin.value);
   if (!inicio || !fin || fin <= inicio) return toast('El fin del turno debe ser posterior al inicio', true);
-  const d = { fecha: fT.fecha.value, turno: fT.turno.value, operador: fT.operador.value, cliente: fT.cliente.value, producto: fT.producto.value, estado: fT.estado.value, inicio, fin, observaciones: fT.observaciones.value.trim() };
+  const inicioProduccion = C.deInputLocal(fT.inicioProduccion.value), finProduccion = C.deInputLocal(fT.finProduccion.value) || fin;
+  if (finProduccion <= (inicioProduccion || inicio)) return toast('El término de producción debe ser posterior al inicio', true);
+  if (inicioProduccion && (inicioProduccion < inicio - 4 * 3600000 || inicioProduccion > fin)) return toast('El inicio de producción debe quedar dentro del turno', true);
+  const d = { fecha: fT.fecha.value, turno: fT.turno.value, operador: fT.operador.value, cliente: fT.cliente.value, producto: fT.producto.value, estado: fT.estado.value, inicio, fin, inicioProduccion, finProduccion, observaciones: fT.observaciones.value.trim() };
   for (const k of ['metaBolsas', 'metaCajas', 'metaKg', 'bolsasPorCaja', 'kgPorBolsa']) d[k] = numOrNull(fT[k].value);
   if (!(C.metaBolsas(d) > 0)) return toast('Ingresa la meta en bolsas (o en cajas con bolsas por caja)', true);
   const id = fT.rid.value;
@@ -510,7 +553,7 @@ function renderCatalogos() {
   $$('#v-catalogos input, #v-catalogos select, #v-catalogos button').forEach(x => { if (!x.matches('[data-cat-acc]')) x.disabled = !esAdmin; });
   for (const f of $$('form.cat')) {
     const cat = f.dataset.cat;
-    f.querySelector('.lista').innerHTML = porNombre(S[cat]).map(x => `<li><span class="${x.activo === false ? 'inact' : ''}">${esc(x.nombre)}${cat === 'productos' ? ` <span class="muted chico">${C.fmt0(x.bolsasPorCaja)} bol/caja · ${C.fmt(x.kgPorBolsa, 3)} kg</span>` : cat === 'tiposTurno' ? ` <span class="muted chico">${esc(x.horaInicio)}–${esc(x.horaFin)}</span>` : ''}</span>${esAdmin ? `<button type="button" class="lnk" data-cat-acc="editar" data-id="${esc(x.id)}">Editar</button><button type="button" class="lnk" data-cat-acc="toggle" data-id="${esc(x.id)}">${x.activo === false ? 'Activar' : 'Desactivar'}</button>` : ''}</li>`).join('') || '<li class="muted">Vacío</li>';
+    f.querySelector('.lista').innerHTML = porNombre(S[cat]).map(x => `<li><span class="${x.activo === false ? 'inact' : ''}">${esc(x.nombre)}${cat === 'productos' ? ` <span class="muted chico">${C.fmt0(x.bolsasPorCaja)} bol/caja · ${C.fmt(x.kgPorBolsa, 3)} kg</span>` : cat === 'tiposTurno' ? ` <span class="muted chico">${esc(x.horaInicio)}–${esc(x.horaFin)}${C.num(x.minutosCierre) ? ` · para ${C.fmt0(C.num(x.minutosCierre))} min antes` : ''}</span>` : ''}</span>${esAdmin ? `<button type="button" class="lnk" data-cat-acc="editar" data-id="${esc(x.id)}">Editar</button><button type="button" class="lnk" data-cat-acc="toggle" data-id="${esc(x.id)}">${x.activo === false ? 'Activar' : 'Desactivar'}</button>` : ''}</li>`).join('') || '<li class="muted">Vacío</li>';
   }
   $('#tablaMetas').innerHTML = '<thead><tr><th>Cliente</th><th>Producto</th><th class="n">Bolsas</th><th class="n">Cajas</th><th class="n">Kg</th><th></th></tr></thead><tbody>' + [...S.metas].sort((a, b) => (a.cliente + a.producto).localeCompare(b.cliente + b.producto, 'es')).map(m =>
     `<tr><td data-l="Cliente" class="${m.activo === false ? 'muted' : ''}">${esc(m.cliente)}</td><td data-l="Producto">${esc(m.producto)}</td><td class="n" data-l="Meta bolsas">${C.fmt0(m.metaBolsas)}</td><td class="n" data-l="Meta cajas">${C.fmt0(m.metaCajas)}</td><td class="n" data-l="Meta kg">${C.fmt(m.metaKg)}</td><td>${esAdmin ? `<button type="button" class="lnk" data-cat-acc="editarMeta" data-id="${esc(m.id)}">Editar</button><button type="button" class="lnk" data-cat-acc="toggleMeta" data-id="${esc(m.id)}">${m.activo === false ? 'Activar' : 'Desactivar'}</button>` : ''}</td></tr>`).join('') + '</tbody>';
@@ -537,7 +580,7 @@ for (const f of $$('form.cat')) {
     const viejo = S[cat].find(x => x.id === id);
     const d = { nombre, activo: viejo ? viejo.activo !== false : true };
     if (cat === 'productos') { d.bolsasPorCaja = numOrNull(f.bolsasPorCaja.value); d.kgPorBolsa = numOrNull(f.kgPorBolsa.value); }
-    if (cat === 'tiposTurno') { d.horaInicio = f.horaInicio.value; d.horaFin = f.horaFin.value; }
+    if (cat === 'tiposTurno') { d.horaInicio = f.horaInicio.value; d.horaFin = f.horaFin.value; d.minutosCierre = numOrNull(f.minutosCierre.value) || 0; }
     store.set(cat, id || store.nuevoId(cat), d).catch(falla);
     f.reset(); f.rid.value = ''; toast('Guardado');
   };

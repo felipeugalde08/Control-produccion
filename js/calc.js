@@ -51,6 +51,23 @@ export function minutosDetenidos(detenciones, desde, hasta) {
   return total / 60000;
 }
 
+/** Inicio y término de la producción (no del turno). */
+export function ventana(t) {
+  const inicio = num(t.inicio) || null, fin = num(t.fin) || null;
+  const inicioProd = num(t.inicioProduccion) || inicio;
+  let finProd = num(t.finProduccion) || fin;
+  if (inicioProd && finProd && finProd <= inicioProd) finProd = fin;
+  return { inicioProd, finProd };
+}
+/** Fecha y hora para una hora HH:MM escrita dentro de un turno (resuelve los turnos que cruzan medianoche). */
+export function horaEnTurno(t, hhmm) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || ''); if (!m || !num(t.inicio)) return null;
+  const base = new Date(num(t.inicio));
+  const cand = [-1, 0, 1].map(d => new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, +m[1], +m[2]).getTime());
+  const centro = (num(t.inicio) + (num(t.fin) || num(t.inicio))) / 2;
+  return cand.sort((a, b) => Math.abs(a - centro) - Math.abs(b - centro))[0];
+}
+
 export const estaCerrado = t => String(t.estado || '').toLowerCase() === 'finalizado';
 export const detencionAbierta = t => (t.detenciones || []).find(d => !d.fin) || null;
 
@@ -67,24 +84,27 @@ export function calcTurno(t, ahora = Date.now()) {
   const per = num(t.bolsasPorCaja), meta = metaBolsas(t);
   const cerrado = estaCerrado(t);
   const inicio = num(t.inicio) || null, fin = num(t.fin) || null;
+  // Ventana de producción: desde que la línea parte hasta el término anticipado.
+  // Sin datos, se usa el horario del turno.
+  const { inicioProd, finProd } = ventana(t);
   const ref = cerrado ? (num(t.cierreReal) || tL || ahora) : ahora;
-  const detenidoMin = inicio ? minutosDetenidos(t.detenciones, inicio, ref) : 0;
+  const detenidoMin = inicioProd ? minutosDetenidos(t.detenciones, inicioProd, ref) : 0;
   const transcurrido = inicio && ref > inicio ? (ref - inicio) / 60000 : null;
 
   let general = null, efectiva = null, disponibilidad = null;
-  if (inicio && tL && tL > inicio) {
-    const el = (tL - inicio) / 60000, run = el - minutosDetenidos(t.detenciones, inicio, tL);
+  if (inicioProd && tL && tL > inicioProd) {
+    const el = (tL - inicioProd) / 60000, run = el - minutosDetenidos(t.detenciones, inicioProd, tL);
     if (el >= 1) { general = bolsas / el; disponibilidad = Math.max(0, Math.min(1, run / el)); }
     if (run >= 1) efectiva = bolsas / run;
   }
-  const restanteDesdeLectura = !cerrado && fin && tL ? Math.max(0, (fin - tL) / 60000) : 0;
-  const detenidoDesdeLectura = !cerrado && tL ? minutosDetenidos(t.detenciones, tL, ahora) : 0;
+  const restanteDesdeLectura = !cerrado && finProd && tL ? Math.max(0, (finProd - Math.max(tL, inicioProd || tL)) / 60000) : 0;
+  const detenidoDesdeLectura = !cerrado && tL ? minutosDetenidos(t.detenciones, tL, Math.min(ahora, finProd || ahora)) : 0;
   const realista = general != null ? bolsas + general * restanteDesdeLectura : null;
   const sinDetenciones = efectiva != null ? bolsas + efectiva * Math.max(0, restanteDesdeLectura - detenidoDesdeLectura) : null;
-  const restante = !cerrado && fin ? Math.max(0, (fin - ahora) / 60000) : null;
+  const restante = !cerrado && finProd ? Math.max(0, (finProd - Math.max(ahora, inicioProd || ahora)) / 60000) : null;
   const pendientes = meta ? Math.max(0, meta - bolsas) : null;
   const necesaria = meta && restante > 0 ? pendientes / restante : null;
-  const esperadoAhora = meta && inicio && fin ? meta * Math.min(1, Math.max(0, ((cerrado ? fin : ahora) - inicio) / (fin - inicio))) : null;
+  const esperadoAhora = meta && inicioProd && finProd > inicioProd ? meta * Math.min(1, Math.max(0, ((cerrado ? finProd : ahora) - inicioProd) / (finProd - inicioProd))) : null;
 
   return {
     bolsas, meta, per, cerrado, inicio, fin, ultima, tL,
@@ -94,6 +114,10 @@ export function calcTurno(t, ahora = Date.now()) {
     realista, realistaPct: realista != null && meta ? realista / meta : null,
     sinDetenciones, sinDetencionesPct: sinDetenciones != null && meta ? sinDetenciones / meta : null,
     esperadoAhora, vencido: !cerrado && fin && ahora > fin,
+    inicioProd, finProd, produccionTerminada: !cerrado && finProd && ahora >= finProd,
+    lineaPartio: !!num(t.inicioProduccion),
+    arranqueTardio: num(t.inicioProduccion) && inicio ? Math.max(0, (num(t.inicioProduccion) - inicio) / 60000) : null,
+    cierreAnticipado: fin && finProd ? Math.max(0, (fin - finProd) / 60000) : 0,
     minutosDesdeLectura: tL ? (ahora - tL) / 60000 : null,
     detencionAbierta: detencionAbierta(t),
   };
@@ -167,7 +191,7 @@ export function textoWhatsApp(t, ahora = Date.now()) {
     `Fecha: ${fechaCorta(t.fecha)} · Turno: ${t.turno || '—'}`,
     `Operador: ${t.operador || '—'}`,
     `Cliente / producto: ${t.cliente || '—'} / ${t.producto || '—'}`,
-    `Horario: ${hora(c.inicio)}–${hora(c.fin)} · Estado: ${t.estado || '—'}`,
+    `Horario: ${hora(c.inicio)}–${hora(c.fin)} · Producción: ${hora(c.inicioProd)}–${hora(c.finProd)} · Estado: ${t.estado || '—'}`,
     `Última lectura: ${c.tL ? hora(c.tL) : 'sin lecturas'}`,
     '', '*Avance*',
     `Meta: ${c.meta ? fmt0(c.meta) + ' bolsas' : 'Sin meta'}`,

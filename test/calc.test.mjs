@@ -52,5 +52,25 @@ const h = C.horario('2026-12-05', '20:00', '08:00');
 assert.equal(h.fin - h.inicio, 12 * H);
 assert.equal(C.fechaCorta('2026-12-06'), '06/12/2026');
 
+// Ventana de producción: partió 12 min tarde y se detiene 20 min antes del fin.
+{
+  const t = { ...base, inicioProduccion: ini + 12 * M, finProduccion: ini + 8 * H - 20 * M, lecturas: [{ t: ini + 72 * M, c: 1200 }] };
+  const c = C.calcTurno(t, ini + 72 * M);
+  assert.ok(Math.abs(c.general - 1200 / 60) < 1e-9);                       // 60 min produciendo, no 72
+  assert.ok(Math.abs(c.realista - (1200 + 20 * (480 - 20 - 72))) < 1e-6);   // proyecta hasta las 07:40
+  assert.equal(c.restante, 480 - 20 - 72);
+  assert.ok(Math.abs(c.necesaria - (10120 - 1200) / (480 - 20 - 72)) < 1e-9);
+  assert.equal(c.arranqueTardio, 12); assert.equal(c.cierreAnticipado, 20);
+  assert.ok(Math.abs(c.esperadoAhora - 10120 * 60 / (480 - 32)) < 1e-6);
+  assert.equal(C.calcTurno(t, ini + 470 * M).produccionTerminada, true);
+  assert.equal(C.calcTurno(t, ini + 470 * M).necesaria, null);
+  // Antes de que parta la línea, el tiempo previo no cuenta como detenido ni baja la disponibilidad.
+  assert.equal(C.calcTurno({ ...t, lecturas: [] }, ini + 10 * M).restante, 480 - 20 - 12);
+  // Hora escrita dentro de un turno nocturno: 01:30 cae en el día siguiente al inicio (20:00).
+  const noche = { inicio: new Date(2026, 11, 5, 20).getTime(), fin: new Date(2026, 11, 6, 8).getTime() };
+  assert.equal(C.horaEnTurno(noche, '01:30'), new Date(2026, 11, 6, 1, 30).getTime());
+  assert.equal(C.horaEnTurno(noche, '20:10'), new Date(2026, 11, 5, 20, 10).getTime());
+}
+
 console.log(C.textoWhatsApp({ ...base, cliente: 'WoolWorths', producto: 'Arándano', operador: 'Felipe', lecturas: [{ t: ini + 88 * M, c: 690 }] }, ini + 90 * M));
 console.log('\nOK: todas las pruebas pasaron');
