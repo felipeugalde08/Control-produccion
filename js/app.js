@@ -47,6 +47,10 @@ const opciones = (arr, actual) => {
 const etiquetaTurno = t => `${C.fechaCorta(t.fecha)} · ${t.turno || '—'} · ${t.cliente || '—'} · ${t.producto || '—'} · ${t.operador || '—'}`;
 const chip = (v, cls, proy = false, txt) => `<span class="chip ${cls}${proy ? ' proy' : ''}">${txt ?? (cls === 'gris' ? 'Sin datos' : { verde: 'Verde', amarillo: 'Amarillo', rojo: 'Rojo' }[cls] + ' · ' + C.pct(v))}</span>`;
 const chipV = (v, proy) => chip(v, C.color(v, S.config), proy);
+// Rendimiento real (kg envasados / kg a proceso), coloreado contra la meta de rendimiento.
+const chipRend = r => r == null ? chip(null, 'gris') : chip(r, C.color(Math.min(r / (S.config.metaRendimiento || 1), 1), S.config), false, C.pct(r));
+// Merma en % con su cantidad; color según el control (100% − merma) con los umbrales del semáforo.
+const chipMerma = (m, u) => m.pct == null ? chip(null, 'gris') : chip(m.pct, C.color(1 - m.pct, S.config), false, `${C.pct(m.pct)} · ${C.fmt(m.cant, u === 'kg' ? 1 : 0)} ${u}`);
 
 /* ---------- navegación ---------- */
 const VISTAS = ['turno', 'maleta', 'registro', 'causas', 'historial', 'catalogos', 'ajustes'];
@@ -499,15 +503,21 @@ function renderHistorial() {
     + tile('Kg envasados', C.fmt0(S.turnos.reduce((a, t) => a + C.num(t.kgEnvasados), 0)), 'suma de turnos con dato')
     + `<div class="kpi ${C.color(prom, cfg)}"><span>KPI promedio</span><strong>${C.pct(prom)}</strong><small>${kpis.length} de ${fin.length} finalizados con KPI completo</small></div>`
     + tile('Último turno', ult ? esc(ult.turno || '—') : '—', ult ? esc(C.fechaCorta(ult.fecha) + ' · ' + (ult.estado || '')) : '');
+  const q0 = $('#hFiltro').value.trim().toLowerCase();
+  const mostrados = S.turnos.filter(t => !q0 || [C.fechaCorta(t.fecha), t.fecha, t.turno, t.cliente, t.producto, t.operador, t.estado].join(' ').toLowerCase().includes(q0));
+  const mt = C.mermasTotales(mostrados.filter(C.estaCerrado)), alcance = q0 ? 'turnos filtrados' : 'todos los turnos';
+  const tileM = (l, m, u) => `<div class="kpi ${m.pct == null ? '' : C.color(1 - m.pct, cfg)}"><span>${l}</span><strong>${C.pct(m.pct)}</strong><small>${m.pct == null ? 'sin datos' : `${C.fmt(m.cant, u === 'kg' ? 0 : 0)} ${u} · ${m.n} turno${m.n === 1 ? '' : 's'} · ${alcance}`}</small></div>`;
+  $('#hTiles').innerHTML += `<div class="kpi ${mt.rendimiento == null ? '' : C.color(Math.min(mt.rendimiento / (cfg.metaRendimiento || 1), 1), cfg)}"><span>Rendimiento fruta</span><strong>${C.pct(mt.rendimiento)}</strong><small>${mt.rendimiento == null ? 'sin datos' : `meta ${C.pct(cfg.metaRendimiento)} · ${mt.nRend} turno${mt.nRend === 1 ? '' : 's'} · ${alcance}`}</small></div>`
+    + tileM('Merma kilos', mt.kg, 'kg') + tileM('Merma bolsas', mt.bolsas, 'bolsas') + tileM('Merma cajas', mt.cajas, 'cajas');
   $('#hLeyenda').textContent = `Verde ≥ ${C.pct(cfg.verde, 0)} · Amarillo ≥ ${C.pct(cfg.amarillo, 0)} y < ${C.pct(cfg.verde, 0)} · Rojo < ${C.pct(cfg.amarillo, 0)}. Turnos en curso: cumplimiento proyectado (chip con borde). Gris: faltan datos.`;
   const q = $('#hFiltro').value.trim().toLowerCase();
   const lista = S.turnos.filter(t => !q || [C.fechaCorta(t.fecha), t.fecha, t.turno, t.cliente, t.producto, t.operador, t.estado].join(' ').toLowerCase().includes(q));
   const vis = lista.slice(0, 150);
   $('#hMas').textContent = lista.length > vis.length ? `Mostrando ${vis.length} de ${lista.length}. Usa el buscador para encontrar turnos anteriores.` : '';
-  $('#tablaHist').innerHTML = '<thead><tr><th>Fecha</th><th>Turno</th><th>Cliente / producto</th><th>Operador</th><th class="n">Bolsas / meta</th><th>Cumplimiento</th><th>Rendimiento</th><th>Merma cajas</th><th>Merma bolsas</th><th>KPI</th><th class="n">Detenido</th><th></th></tr></thead><tbody>' + vis.map(t => {
-    const c = C.calcTurno(t, ahora), k = C.kpi(t, cfg), cu = C.cumplimientoSemaforo(t, cfg, ahora);
+  $('#tablaHist').innerHTML = '<thead><tr><th>Fecha</th><th>Turno</th><th>Cliente / producto</th><th>Operador</th><th class="n">Bolsas / meta</th><th>Cumplimiento</th><th>Rendimiento</th><th>Merma kg</th><th>Merma bolsas</th><th>Merma cajas</th><th>KPI</th><th class="n">Detenido</th><th></th></tr></thead><tbody>' + vis.map(t => {
+    const c = C.calcTurno(t, ahora), k = C.kpi(t, cfg), cu = C.cumplimientoSemaforo(t, cfg, ahora), mm = C.mermas(t);
     const kp = c.cerrado ? (k.total == null ? `<span class="chip gris" title="Falta: ${esc(k.faltan.map(x => C.NOMBRES_KPI[x]).join(', '))}">Incompleto</span>` : chipV(k.total)) : '<span class="chip gris">En curso</span>';
-    return `<tr class="${t.id === histSel ? 'sel' : ''}"><td data-l="Fecha">${esc(C.fechaCorta(t.fecha))}</td><td data-l="Turno">${esc(t.turno)}</td><td data-l="Cliente / producto">${esc(t.cliente)} / ${esc(t.producto)}</td><td data-l="Operador">${esc(t.operador)}</td><td class="n" data-l="Bolsas / meta">${C.fmt0(c.bolsas)} / ${C.fmt0(c.meta)}</td><td data-l="Cumplimiento">${chipV(cu.valor, cu.proyectado)}</td><td data-l="Rendimiento">${chipV(k.rendimiento)}</td><td data-l="Merma cajas">${chipV(k.mermaCajas)}</td><td data-l="Merma bolsas">${chipV(k.mermaBolsas)}</td><td data-l="KPI">${kp}</td><td class="n" data-l="Detenido">${C.fmt0(c.detenidoMin)} min</td><td><button type="button" class="lnk" data-ver="${esc(t.id)}">Ver</button>${c.cerrado ? '' : ` <button type="button" class="lnk" data-abrir="${esc(t.id)}">Abrir</button>`} <button type="button" class="lnk" data-editar="${esc(t.id)}">Editar</button></td></tr>`;
+    return `<tr class="${t.id === histSel ? 'sel' : ''}"><td data-l="Fecha">${esc(C.fechaCorta(t.fecha))}</td><td data-l="Turno">${esc(t.turno)}</td><td data-l="Cliente / producto">${esc(t.cliente)} / ${esc(t.producto)}</td><td data-l="Operador">${esc(t.operador)}</td><td class="n" data-l="Bolsas / meta">${C.fmt0(c.bolsas)} / ${C.fmt0(c.meta)}</td><td data-l="Cumplimiento">${chipV(cu.valor, cu.proyectado)}</td><td data-l="Rendimiento">${chipRend(mm.rendimiento)}</td><td data-l="Merma kg">${chipMerma(mm.kg, 'kg')}</td><td data-l="Merma bolsas">${chipMerma(mm.bolsas, 'bolsas')}</td><td data-l="Merma cajas">${chipMerma(mm.cajas, 'cajas')}</td><td data-l="KPI">${kp}</td><td class="n" data-l="Detenido">${C.fmt0(c.detenidoMin)} min</td><td><button type="button" class="lnk" data-ver="${esc(t.id)}">Ver</button>${c.cerrado ? '' : ` <button type="button" class="lnk" data-abrir="${esc(t.id)}">Abrir</button>`} <button type="button" class="lnk" data-editar="${esc(t.id)}">Editar</button></td></tr>`;
   }).join('') + '</tbody>';
   renderDetalle(); renderComparacion();
 }
@@ -521,10 +531,11 @@ function renderDetalle() {
   const t = S.turnos.find(x => x.id === histSel), el = $('#detalleTurno');
   if (!t) { el.innerHTML = '<h2>Análisis de pérdidas</h2><p class="muted">Toca «Ver» en un turno del semáforo.</p>'; return; }
   const p = C.perdidas(t), k = C.kpi(t, S.config), c = C.calcTurno(t);
-  const card = (l, v, u) => `<div class="kpi"><span>${l}</span><strong>${v == null ? 'Sin datos' : C.fmt(v) + ' ' + u}</strong></div>`;
+  const mm = C.mermas(t);
+  const card = (l, v, u, pc) => `<div class="kpi"><span>${l}</span><strong>${v == null ? 'Sin datos' : C.fmt(v) + ' ' + u}</strong>${pc != null ? `<small>${C.pct(pc)} de merma</small>` : ''}</div>`;
   const suma = Object.values(k.puntosPerdidos).reduce((a, b) => a + (b || 0), 0);
   el.innerHTML = `<h2>Análisis de pérdidas</h2><p class="muted">${esc(etiquetaTurno(t))}</p>
-    <div class="tiles">${card('Fruta no envasada (estimada)', p.fruta, 'kg')}${card('Bolsas no aprovechadas', p.bolsas, 'unid.')}${card('Cajas no aprovechadas', p.cajas, 'unid.')}${card('Puntos KPI no obtenidos', k.total == null ? null : 100 - k.total * 100, 'pp')}</div>
+    <div class="tiles">${card('Fruta no envasada (estimada)', p.fruta, 'kg', mm.kg.pct)}${card('Bolsas no aprovechadas', p.bolsas, 'unid.', mm.bolsas.pct)}${card('Cajas no aprovechadas', p.cajas, 'unid.', mm.cajas.pct)}${card('Puntos KPI no obtenidos', k.total == null ? null : 100 - k.total * 100, 'pp')}</div>
     <h3>Impacto de cada indicador en el KPI</h3>
     <div class="scroll"><table class="tabla"><thead><tr><th>Indicador</th><th class="n">Peso</th><th class="n">Resultado</th><th class="n">Puntos perdidos</th><th class="n">Participación</th></tr></thead><tbody>${Object.keys(C.NOMBRES_KPI).map(x => `<tr><td>${C.NOMBRES_KPI[x]}</td><td class="n">${C.pct(C.num(S.config.pesos[x]), 0)}</td><td class="n">${C.pct(k[x])}</td><td class="n">${k.puntosPerdidos[x] == null ? 'Sin datos' : C.fmt(k.puntosPerdidos[x]) + ' pp'}</td><td class="n">${k.puntosPerdidos[x] == null || !suma ? '—' : C.pct(k.puntosPerdidos[x] / suma)}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted chico">Rendimiento real: ${C.pct(k.rendReal)} (kg envasados / kg a proceso) frente a una meta de ${C.pct(S.config.metaRendimiento)}. Detenido: ${C.fmt0(c.detenidoMin)} min. Los kilos no envasados pueden incluir diferencias de inventario y rechazos; las pérdidas de fruta, bolsas y cajas no se suman entre sí.</p>
@@ -533,17 +544,18 @@ function renderDetalle() {
 function renderComparacion() {
   const g = {};
   S.turnos.forEach(t => (g[t.turno || 'Sin turno'] ??= []).push(t));
-  $('#tablaComp').innerHTML = '<thead><tr><th>Turno</th><th class="n">Registros</th><th class="n">Bolsas buenas</th><th class="n">Kg envasados</th><th>Cumplimiento prom.</th><th>KPI prom.</th><th class="n">Detenido prom.</th></tr></thead><tbody>' + Object.entries(g).map(([k, ts]) => {
+  $('#tablaComp').innerHTML = '<thead><tr><th>Turno</th><th class="n">Registros</th><th class="n">Bolsas buenas</th><th class="n">Kg envasados</th><th>Cumplimiento prom.</th><th>Rendimiento</th><th>Merma kg</th><th>Merma bolsas</th><th>Merma cajas</th><th>KPI prom.</th><th class="n">Detenido prom.</th></tr></thead><tbody>' + Object.entries(g).map(([k, ts]) => {
+    const mt = C.mermasTotales(ts.filter(C.estaCerrado));
     const fin = ts.filter(C.estaCerrado), cu = fin.map(t => C.kpi(t, S.config).cumplimiento).filter(v => v != null), kp = fin.map(t => C.kpi(t, S.config).total).filter(v => v != null);
     const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
-    return `<tr><td>${esc(k)}</td><td class="n">${ts.length}</td><td class="n">${C.fmt0(ts.reduce((a, t) => a + C.bolsasBuenas(t.lecturas), 0))}</td><td class="n">${C.fmt0(ts.reduce((a, t) => a + C.num(t.kgEnvasados), 0))}</td><td>${chipV(avg(cu))}</td><td>${chipV(avg(kp))} <span class="muted chico">${kp.length}/${fin.length}</span></td><td class="n">${C.fmt0(avg(ts.map(t => C.calcTurno(t).detenidoMin)))} min</td></tr>`;
+    return `<tr><td>${esc(k)}</td><td class="n">${ts.length}</td><td class="n">${C.fmt0(ts.reduce((a, t) => a + C.bolsasBuenas(t.lecturas), 0))}</td><td class="n">${C.fmt0(ts.reduce((a, t) => a + C.num(t.kgEnvasados), 0))}</td><td>${chipV(avg(cu))}</td><td>${chipRend(mt.rendimiento)}</td><td>${chipMerma(mt.kg, 'kg')}</td><td>${chipMerma(mt.bolsas, 'bolsas')}</td><td>${chipMerma(mt.cajas, 'cajas')}</td><td>${chipV(avg(kp))} <span class="muted chico">${kp.length}/${fin.length}</span></td><td class="n">${C.fmt0(avg(ts.map(t => C.calcTurno(t).detenidoMin)))} min</td></tr>`;
   }).join('') + '</tbody>';
 }
 $('#btnCsv').onclick = () => {
-  const cols = ['fecha', 'turno', 'cliente', 'producto', 'operador', 'estado', 'inicio', 'fin', 'metaBolsas', 'bolsasBuenas', 'cajas', 'minutosDetenidos', 'kgProceso', 'kgEnvasados', 'bolsasConsumidas', 'cajasProducidas', 'cajasConsumidas', 'cumplimiento', 'rendimiento', 'mermaCajas', 'mermaBolsas', 'kpi', 'observaciones'];
+  const cols = ['fecha', 'turno', 'cliente', 'producto', 'operador', 'estado', 'inicio', 'fin', 'metaBolsas', 'bolsasBuenas', 'cajas', 'minutosDetenidos', 'kgProceso', 'kgEnvasados', 'bolsasConsumidas', 'cajasProducidas', 'cajasConsumidas', 'rendimientoReal', 'mermaKg', 'mermaKgPct', 'mermaBolsas', 'mermaBolsasPct', 'mermaCajas', 'mermaCajasPct', 'cumplimiento', 'kpiRendimiento', 'kpiControlCajas', 'kpiControlBolsas', 'kpi', 'observaciones'];
   const q = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const n = v => v == null || !Number.isFinite(v) ? '' : String(Math.round(v * 10000) / 10000).replace('.', ',');
-  const filas = S.turnos.map(t => { const c = C.calcTurno(t), k = C.kpi(t, S.config); return [t.fecha, t.turno, t.cliente, t.producto, t.operador, t.estado, C.aInputLocal(t.inicio).replace('T', ' '), C.aInputLocal(t.fin).replace('T', ' '), t.metaBolsas, c.bolsas, n(c.cajas), n(c.detenidoMin), n(t.kgProceso), n(t.kgEnvasados), t.bolsasConsumidas, t.cajasProducidas, t.cajasConsumidas, n(k.cumplimiento), n(k.rendimiento), n(k.mermaCajas), n(k.mermaBolsas), n(k.total), t.observaciones].map(q).join(';'); });
+  const filas = S.turnos.map(t => { const c = C.calcTurno(t), k = C.kpi(t, S.config), mm = C.mermas(t); return [t.fecha, t.turno, t.cliente, t.producto, t.operador, t.estado, C.aInputLocal(t.inicio).replace('T', ' '), C.aInputLocal(t.fin).replace('T', ' '), t.metaBolsas, c.bolsas, n(c.cajas), n(c.detenidoMin), n(t.kgProceso), n(t.kgEnvasados), t.bolsasConsumidas, t.cajasProducidas, t.cajasConsumidas, n(mm.rendimiento), n(mm.kg.cant), n(mm.kg.pct), n(mm.bolsas.cant), n(mm.bolsas.pct), n(mm.cajas.cant), n(mm.cajas.pct), n(k.cumplimiento), n(k.rendimiento), n(k.mermaCajas), n(k.mermaBolsas), n(k.total), t.observaciones].map(q).join(';'); });
   navigator.clipboard.writeText([cols.join(';'), ...filas].join('\n')).then(() => toast('CSV copiado: pégalo en Excel o Google Sheets'), () => toast('No se pudo copiar', true));
 };
 

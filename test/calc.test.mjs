@@ -72,5 +72,17 @@ assert.equal(C.fechaCorta('2026-12-06'), '06/12/2026');
   assert.equal(C.horaEnTurno(noche, '20:10'), new Date(2026, 11, 5, 20, 10).getTime());
 }
 
+// Mermas: kg, bolsas y cajas en % y cantidad.
+{
+  const t = { lecturas: [{ t: 1, c: 9614 }], kgProceso: 1000, kgEnvasados: 950, bolsasConsumidas: 10000, cajasProducidas: 961, cajasConsumidas: 970 };
+  const m = C.mermas(t);
+  assert.equal(m.rendimiento, 0.95); assert.equal(m.kg.cant, 50); assert.ok(Math.abs(m.kg.pct - 0.05) < 1e-12);
+  assert.equal(m.bolsas.cant, 386); assert.ok(Math.abs(m.bolsas.pct - 0.0386) < 1e-12);
+  assert.equal(m.cajas.cant, 9); assert.ok(Math.abs(m.cajas.pct - 9 / 970) < 1e-12);
+  assert.equal(C.mermas({ lecturas: [] }).kg.pct, null);
+  const tot = C.mermasTotales([t, { ...t, kgProceso: 500, kgEnvasados: 400 }, { lecturas: [] }]);
+  assert.ok(Math.abs(tot.rendimiento - 1350 / 1500) < 1e-12); assert.equal(tot.kg.n, 2); assert.equal(tot.kg.cant, 150);
+}
+
 console.log(C.textoWhatsApp({ ...base, cliente: 'WoolWorths', producto: 'Arándano', operador: 'Felipe', lecturas: [{ t: ini + 88 * M, c: 690 }] }, ini + 90 * M));
 console.log('\nOK: todas las pruebas pasaron');

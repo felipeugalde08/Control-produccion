@@ -159,6 +159,33 @@ export function kpi(t, cfgIn) {
   return { ...comp, rendReal, total, faltan, puntosPerdidos };
 }
 
+/**
+ * Rendimiento real y mermas de un turno.
+ * Merma kg = (kg a proceso − kg envasados) / kg a proceso.
+ * Merma bolsas = (bolsas consumidas − bolsas buenas) / bolsas consumidas.
+ * Merma cajas = (cajas consumidas − cajas producidas) / cajas consumidas.
+ * Sin el dato base (proceso o consumidas) queda en null.
+ */
+export function mermas(t) {
+  const proc = num(t.kgProceso), kg = num(t.kgEnvasados), bc = num(t.bolsasConsumidas), cc = num(t.cajasConsumidas);
+  const m = (perdida, base) => base > 0 ? { cant: Math.max(0, perdida), pct: Math.max(0, perdida) / base } : { cant: null, pct: null };
+  return {
+    rendimiento: proc > 0 ? kg / proc : null,
+    kg: m(proc - kg, proc), bolsas: m(bc - bolsasBuenas(t.lecturas), bc), cajas: m(cc - num(t.cajasProducidas), cc),
+  };
+}
+/** Rendimiento y mermas ponderados de varios turnos (suma de pérdidas / suma de bases, solo turnos con dato). */
+export function mermasTotales(turnos) {
+  const s = { proc: 0, kg: 0, bc: 0, bb: 0, cc: 0, cp: 0, nK: 0, nB: 0, nC: 0 };
+  for (const t of turnos) {
+    if (num(t.kgProceso) > 0) { s.proc += num(t.kgProceso); s.kg += num(t.kgEnvasados); s.nK++; }
+    if (num(t.bolsasConsumidas) > 0) { s.bc += num(t.bolsasConsumidas); s.bb += bolsasBuenas(t.lecturas); s.nB++; }
+    if (num(t.cajasConsumidas) > 0) { s.cc += num(t.cajasConsumidas); s.cp += num(t.cajasProducidas); s.nC++; }
+  }
+  const m = (perdida, base, n) => base > 0 ? { cant: Math.max(0, perdida), pct: Math.max(0, perdida) / base, n } : { cant: null, pct: null, n };
+  return { rendimiento: s.proc > 0 ? s.kg / s.proc : null, nRend: s.nK, kg: m(s.proc - s.kg, s.proc, s.nK), bolsas: m(s.bc - s.bb, s.bc, s.nB), cajas: m(s.cc - s.cp, s.cc, s.nC) };
+}
+
 /** Pérdidas físicas en sus propias unidades (no se suman entre sí). */
 export function perdidas(t) {
   const proc = num(t.kgProceso), kg = num(t.kgEnvasados), bc = num(t.bolsasConsumidas), cc = num(t.cajasConsumidas);
